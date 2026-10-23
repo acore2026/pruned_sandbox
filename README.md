@@ -303,13 +303,16 @@ curl --noproxy '*' -X POST http://127.0.0.1:9004/api/v1/transcribe \
 接口映射保持原样：巡逻仅在9004映射为TASK，运行期音频仅映射移动和威吓/驱逐。
 未命中的移动、威吓和驱逐文本不会接受Qwen猜测的动作结果。
 全部现行规则、命令别名和拒绝条件见[意图识别规则清单](意图识别规则清单.md)。
+`confirm`、“确认”在没有其他有效指令时直接返回规则未匹配结果，不调用Qwen：
+9004返回`UNKNOWN`，运行期返回`other`、`matched=false`。中文方向关键词不含“前、后、左、右”单字。
 
 `POST /v1/audio-control-actions`仅为已绑定会话保留兼容入口；它校验
 `computing_context`后调用本机`9005`，返回文本和运行期动作意图，不创建动作任务，也不控制机器狗。
-省略`language`时自动检测中文或英文；传入`language=en`或`language=zh`时分别强制使用英文或中文。
+省略`language`或传空值时读取`ASR_LANGUAGE`配置；当前本地`sandbox.env`设置为`ASR_LANGUAGE=en`。
+显式传入`language=en`或`language=zh`时分别使用英文或中文，优先于环境配置。
 
 支持 `wav/mp3/m4a/flac/ogg/webm`，默认最大 50 MiB。默认加载多语言
-`whisper-large-v3`，使用 CUDA `float16`。默认自动检测中文或英文，也可以通过请求中的
+`whisper-large-v3`，使用 CUDA `float16`。`ASR_LANGUAGE`为空时自动检测语言；也可以通过请求中的
 `language=zh`或`language=en`指定语言。可通过`ASR_INITIAL_PROMPT`、`ASR_HOTWORDS`、
 `ASR_DISCOVERY_HOST`、`ASR_DISCOVERY_PORT`、`ASR_RUNTIME_HOST`和`ASR_RUNTIME_PORT`配置监听地址。详细交接契约见
 `AR眼镜语音识别与意图接口定义.md`。

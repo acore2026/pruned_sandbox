@@ -176,14 +176,16 @@ class AsrPublicApiTest(IsolatedAsyncioTestCase):
             {
                 "ASR_ENABLED": "true",
                 "ASR_MODEL": "mock-whisper",
+                "ASR_LANGUAGE": "en",
                 "ASR_INTENT_URL": "",
                 "ASR_INTENT_PROFILE": "discovery",
             },
             clear=True,
         ):
             settings = AsrSettings.from_env()
+        self.model = FakeWhisperModel()
         recognizer = SpeechRecognizer(
-            settings, model_factory=lambda *_args, **_kwargs: FakeWhisperModel()
+            settings, model_factory=lambda *_args, **_kwargs: self.model
         )
         self.client = TestClient(TestServer(create_app(settings, recognizer)))
         await self.client.start_server()
@@ -221,3 +223,15 @@ class AsrPublicApiTest(IsolatedAsyncioTestCase):
             "bad_request",
             (await response.json())["error"]["code"],
         )
+
+    async def test_missing_and_empty_language_use_environment_default(self) -> None:
+        for language, expected in ((None, "en"), ("", "en"), ("zh", "zh"), ("en", "en")):
+            with self.subTest(language=language):
+                upload = FormData()
+                upload.add_field("request_id", "asr-language")
+                if language is not None:
+                    upload.add_field("language", language)
+                upload.add_field("file", b"mock-wave", filename="voice.wav")
+                response = await self.client.post("/api/v1/transcribe", data=upload)
+                self.assertEqual(200, response.status, await response.text())
+                self.assertEqual(expected, self.model.transcribe_kwargs["language"])

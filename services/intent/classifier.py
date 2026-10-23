@@ -36,6 +36,7 @@ OBJECT_RECOGNITION_KEYWORDS = (
 FIND_KEYWORDS = ("look for", "identify", "locate", "search for", "find", "寻找", "识别", "找")
 GRAB_KEYWORDS = ("pick up", "grasp", "grab", "抓取", "夹取", "拿起", "拿", "抓")
 PATROL_KEYWORDS = ("patrol", "inspect", "inspection", "巡逻", "巡检")
+CONFIRM_KEYWORDS = ("confirm", "确认")
 PATROL_AREA_PATTERN = re.compile(r"\b(?:area|zone)\s+([a-z0-9]+)\b", re.IGNORECASE)
 LEGACY_PATROL_AREA_PATTERN = re.compile(r"([A-Za-z0-9一二三四五六七八九十]+区域)")
 ZH_TO_EN = {
@@ -119,7 +120,13 @@ class RuleIntentClassifier:
         if found is not None:
             argument, i18n = self._normalize_object(found)
             return IntentResult("find_object", argument, 0.98, self.name, i18n)
+        if self.is_confirmation(normalized):
+            return IntentResult("other", "", 1.0, self.name)
         return IntentResult("other", "", 0.8, self.name)
+
+    @staticmethod
+    def is_confirmation(text: str) -> bool:
+        return keyword_pattern(CONFIRM_KEYWORDS).search(text) is not None
 
     @staticmethod
     def _patrol(text: str) -> str | None:
@@ -273,6 +280,8 @@ class IntentService:
         normalized = " ".join(str(text or "").strip().split())
         rule_result = self.rules.classify(normalized)
         if command_is_blocked(normalized) or self.settings.backend == "rules" or (
+            rule_result.intent == "other" and self.rules.is_confirmation(normalized)
+        ) or (
             rule_result.intent in self.settings.candidates and rule_result.intent != "other"
         ):
             if rule_result.intent not in self.settings.candidates:

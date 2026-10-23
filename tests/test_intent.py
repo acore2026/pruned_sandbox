@@ -206,6 +206,22 @@ class RuleIntentClassifierTest(TestCase):
             with self.subTest(text=text):
                 self.assertEqual("other", self.classifier.classify(text).intent)
 
+    def test_confirmation_keywords_are_explicit_other_rules(self) -> None:
+        for text in ("confirm", "Please CONFIRM this now!", "我这边已经确认了"):
+            with self.subTest(text=text):
+                result = self.classifier.classify(text)
+                self.assertEqual(("other", "", 1.0, "rules"),
+                                 (result.intent, result.argument, result.confidence, result.backend))
+                self.assertIsNone(result.to_dict()["executor"])
+        for text in ("confirmation", "confirmed", "unconfirmed"):
+            with self.subTest(text=text):
+                self.assertFalse(self.classifier.is_confirmation(text))
+
+    def test_single_chinese_direction_characters_are_not_keywords(self) -> None:
+        for text in ("前", "后", "左", "右", "往左一点", "往右一点", "之前", "之后"):
+            with self.subTest(text=text):
+                self.assertEqual("other", self.classifier.classify(text).intent)
+
     def test_repeated_synonyms_are_one_action_and_intents_use_priority(self) -> None:
         for text, intent, argument in (
             ("go straight or get forward", "movement", "forward"),
@@ -219,6 +235,9 @@ class RuleIntentClassifierTest(TestCase):
             ("find the detered doll", "defense", "deter"),
             ("grab and find a red cup", "grab", "and find a red cup"),
             ("巡逻A区域然后威慑嫌疑人", "patrol", "A区域"),
+            ("前往A区域巡逻", "patrol", "A区域"),
+            ("Please confirm patrol area A", "patrol", "A"),
+            ("确认向左走一点", "movement", "left"),
         ):
             with self.subTest(text=text):
                 result = self.classifier.classify(text)
@@ -252,6 +271,9 @@ class HybridIntentClassifierTest(IsolatedAsyncioTestCase):
                 ("We need patrol area B now", "patrol", "B"),
                 ("Please enable the camera now", "video_task", ""),
                 ("left and right", "other", ""),
+                ("Please CONFIRM this now", "other", ""),
+                ("我这边已经确认了", "other", ""),
+                ("Please confirm patrol area A", "patrol", "A"),
             ):
                 with self.subTest(command=command):
                     result = await service.classify(command)
@@ -322,6 +344,13 @@ class AsrIntentIntegrationTest(IsolatedAsyncioTestCase):
                     ("Please move forward just a little", "forward"),
                     ("left and right", None),
                     ("We need patrol area A now", None),
+                    ("Please CONFIRM this now", None),
+                    ("我这边已经确认了", None),
+                    ("请向左走一点", "left"),
+                    ("请向右走一点", "right"),
+                    ("请向后走一点", "backward"),
+                    ("请威慑一下那个嫌疑人", "deter"),
+                    ("请驱逐一下那个嫌疑人", "expel"),
                 ):
                     with self.subTest(command=command):
                         remote = await _resolve_intent(command, replace(
@@ -342,6 +371,8 @@ class AsrIntentIntegrationTest(IsolatedAsyncioTestCase):
             ("We should recognize this", {"type": "OBJECT_RECOGNITION", "parameters": {}}),
             ("Don't patrol", {"type": "UNKNOWN", "parameters": {}}),
             ("Move forward just a little", {"type": "UNKNOWN", "parameters": {}}),
+            ("Please confirm this now", {"type": "UNKNOWN", "parameters": {}}),
+            ("我这边已经确认了", {"type": "UNKNOWN", "parameters": {}}),
         ):
             with self.subTest(text=text):
                 self.assertEqual(expected, await _resolve_intent(text, settings))
