@@ -13,6 +13,22 @@ tailscale ip -4
 将`sandbox.env`中的`VIDEO_PUBLIC_IP`改为本机联调地址；使用Tailscale时可通过
 `tailscale ip -4`查询。
 
+当前 Orange 演示中，Sandbox 使用宿主机的 `192.168.2.13`：
+
+```dotenv
+VIDEO_PUBLIC_IP=192.168.2.13
+```
+
+该地址必须是 Sandbox 宿主机上实际存在、且机器狗可通过用户面访问的 IPv4 地址。
+它也用于筛选 WebRTC 的 host ICE 候选；如果配置的地址不在本机采集到的候选中，
+Sandbox 会保留全部候选，可能引入其他网卡地址和错误路由。部署到其他机器时应按实际地址调整。
+修改后重建容器以加载新配置（会中断当前会话）：
+
+```bash
+docker compose --env-file sandbox.env up -d --no-deps --no-build sandbox
+curl --noproxy '*' http://192.168.2.13:28502/healthz
+```
+
 ### 1.2 使用容器启动（推荐）
 
 如果运行环境是 WSL2，在 `sandbox.env` 中加入以下配置；原生 Linux 不需要：
@@ -30,14 +46,17 @@ set -a
 . ./sandbox.env
 set +a
 bash scripts/check_model_sources.sh
-docker compose --env-file sandbox.env up -d --build
+docker compose --env-file sandbox.env up -d --no-build --pull never
 ```
 
-首次构建完成后，再次启动可省略`--build`：
+上述命令直接使用本地 `IMAGE_NAME` 指定的镜像（例如 `pruned-sandbox:1023`），
+不构建、不拉取；本地缺少镜像时会报错。
+只有需要从源码构建或更新镜像时，才使用 `--build`。即使本地已有同名镜像，
+`--build` 仍会执行构建，未命中缓存的依赖安装步骤可能需要联网下载：
 
 ```bash
 cd /home/aicor/pruned_sandbox
-docker compose --env-file sandbox.env up -d
+docker compose --env-file sandbox.env up -d --build
 ```
 
 ### 1.3 查看状态和日志
@@ -543,3 +562,17 @@ RTP 仍使用实际时间戳。`rtc_video_encoded` 日志记录编码大小及�
 `sandbox.env` 新增 `VIDEO_BITRATE_BPS`（默认 0，不施加应用上限；显式正数范围 250000～1500000），`VIDEO_WIRE_BITRATE_BPS` 默认 0。编码质量与发包预算独立，修改后需重启对应服务生效。每 5 秒的 `pipeline_metrics` 记录帧计数、丢帧及最近 200 帧队列等待/处理 P95；DEBUG 的 `video_output` 记录结果版本与输出帧间隔。仍为容量 1 队列、只发新帧、上限 20 fps。
 
 当前正式默认：Python 上传 bitrate_kbps=0，不安装应用编码限幅、不写 SDP b=AS；两段 pacing 默认 0，不安装自定义发包限速。保留 WebRTC 拥塞控制和编码器固有边界。无需演示时调参；部署时若已有正数环境覆盖，须清理或设为 0。
+
+### Warn 语音告警（2026-11-02）
+
+运行期语音接口支持 `warn`、`warning`，返回 `executor=robot dog`、`type=movement`、
+`direction=warn`、`matched=true`。沿用现有 `/v1/audio-control-actions` 音频识别入口；
+Sandbox 仅返回意图，眼镜通过 A2A 将独立的 `warn` 命令发送给机器狗，
+狗端再调用 `POST /warning` 播放 “Warning. Warning.”。原有 `expel` 行为不变。
+`do not warn`、`cancel warning` 和冲突指令 `warn or expel` 不触发动作。
+
+本次镜像为 `pruned-sandbox:20261102-warn`；基于原依赖镜像构建：
+
+```bash
+docker build -f deploy/Dockerfile.warning-update -t pruned-sandbox:20261102-warn .
+```

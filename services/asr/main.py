@@ -232,9 +232,9 @@ def _public_intent(
         return {"type": "OBJECT_RECOGNITION", "parameters": {}}
     if profile == "runtime" and normalized_scene in {"defense", "movement"}:
         direction = str(argument).strip()
-        if normalized_scene == "defense" and direction not in {"deter", "expel"}:
+        if normalized_scene == "defense" and direction not in {"deter", "expel", "warn"}:
             return {"executor": None, "type": "other", "matched": False, "backend": backend}
-        if direction not in {"forward", "backward", "left", "right", "happy", "deter", "expel"}:
+        if direction not in {"forward", "backward", "left", "right", "happy", "deter", "expel", "warn"}:
             return {"executor": None, "type": "other", "matched": False, "backend": backend}
         return {
             "executor": "robot dog",

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# 使用现代 Docker BuildKit 内置前端，避免额外从 Docker Hub 拉取语法镜像。
 
 ARG BASE_IMAGE=nvidia/cuda:13.0.1-runtime-ubuntu24.04
 FROM ${BASE_IMAGE}

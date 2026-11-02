@@ -13,6 +13,7 @@ MOVEMENT_KEYWORDS = {
     "happy": ("happy",),
 }
 DEFENSE_KEYWORDS = {
+    "warn": ("warn", "warning", "语音警告", "播报警告"),
     "deter": ("deter", "threaten", "intimidate", "威吓", "威慑"),
     "expel": ("expel", "drive away", "驱逐"),
 }

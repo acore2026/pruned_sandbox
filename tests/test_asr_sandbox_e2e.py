@@ -120,7 +120,7 @@ class AsrToSandboxE2ETest(IsolatedAsyncioTestCase):
             "role": "consumer",
             "agent_id": "glasses",
         }
-        for text, direction in (("Threaten the suspect.", "deter"), ("Deter the suspect.", "deter"), ("威吓歹徒", "deter"), ("Expel the suspect.", "expel"), ("Move forward.", "forward"),
+        for text, direction in (("Warn.", "warn"), ("Warning.", "warn"), ("Threaten the suspect.", "deter"), ("Deter the suspect.", "deter"), ("威吓歹徒", "deter"), ("Expel the suspect.", "expel"), ("Move forward.", "forward"),
                                 ("Move backward.", "backward"), ("Turn left.", "left"),
                                 ("Turn right.", "right"), ("驱逐歹徒", "expel"),
                                 ("detered", "deter"), ("Detered the suspect.", "deter"),

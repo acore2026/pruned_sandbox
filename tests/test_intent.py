@@ -16,6 +16,16 @@ from services.intent.main import create_app
 
 
 class RuleIntentClassifierTest(TestCase):
+    def test_warning_is_separate_from_expel_and_respects_negation(self):
+        from services.asr.main import _public_intent
+        for text in ("warn", "Warning.", "Please warn the suspect", "warning warning"):
+            result = RuleIntentClassifier().classify(text)
+            self.assertEqual(("defense", "warn"), (result.intent, result.argument))
+            self.assertEqual("warn", _public_intent(result.intent, result.argument, "runtime")["direction"])
+        for text in ("do not warn", "don't warn", "cancel warning", "warn or expel", "swarm"):
+            self.assertEqual("other", RuleIntentClassifier().classify(text).intent)
+        self.assertEqual("expel", RuleIntentClassifier().classify("expel").argument)
+
     def setUp(self) -> None:
         self.classifier = RuleIntentClassifier()
 

@@ -1,0 +1,6 @@
+# Preserve the deployed CUDA/model dependencies while adding the warn intent.
+ARG BASE_IMAGE=pruned-sandbox:1023
+FROM ${BASE_IMAGE}
+COPY services/intent/command_normalization.py /app/services/intent/command_normalization.py
+COPY services/asr/main.py /app/services/asr/main.py
+COPY services/asr/config.py /app/services/asr/config.py
