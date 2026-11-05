@@ -412,6 +412,7 @@ Offer 是 Video Server 对手机发起的视频协商，但通过手机主动发
 | POST | `/video/v1/sessions/{session_id}/source` | 无 | 创建源 Offer或提交源 Answer |
 | POST | `/video/v1/sessions/{session_id}/source/stop` | 无 | 停止源和相关 PeerConnection |
 | POST | `/video/v1/sessions/{session_id}/processed` | 无 | 提交消费端 Offer并获得 YOLO 视频 Answer |
+| DELETE | `/video/v1/sessions/{session_id}/consumers/{consumer_id}` | 无 | 仅释放指定消费端，不影响源和其他消费端；重复调用返回 204 |
 
 服务不提供 `/compute/v1/offloading-sessions`、`.../consumers` 或强制删除会话
 接口，也不生成 producer token、consumer ticket 或校验 Bearer。核心网分配
@@ -485,6 +486,12 @@ Content-Type: application/json
 响应中的 `sdp_answer` 用于消费端的 Remote Description。source 尚未连接时
 响应状态为 `SOURCE_PENDING` 并持续输出占位帧；YOLO 首帧就绪后在同一个远端
 Track 内切换，不重新协商。
+
+同一 session 可建立多个 processed 消费端，复用同一次 YOLO 推理的画面。
+响应中的 `consumer_id` 是此连接的稳定标识。网页预览退出时使用上述 DELETE
+接口释放自己的连接，不能调用 `source/stop`（该接口会停止整个会话）。
+`GET /debug/v1/sessions` 的 `source_frame_available` 和 `last_frame_at_ms`
+可用于发现正在输出画面的会话。
 
 ### 8.2 H.264 与 MTU
 

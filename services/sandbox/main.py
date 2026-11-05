@@ -89,6 +89,10 @@ def create_app(
                 "/video/v1/sessions/{session_id}/processed",
                 active_runtime.server.processed,
             ),
+            web.delete(
+                "/video/v1/sessions/{session_id}/consumers/{consumer_id}",
+                active_runtime.server.stop_consumer,
+            ),
             # Sandbox diagnostics and YOLO target configuration extensions.
             web.get("/health", health),
             web.get("/api/health", health),
@@ -127,6 +131,10 @@ def create_user_app(runtime: VideoRuntime) -> web.Application:
             web.post(
                 "/video/v1/sessions/{session_id}/processed",
                 runtime.server.processed,
+            ),
+            web.delete(
+                "/video/v1/sessions/{session_id}/consumers/{consumer_id}",
+                runtime.server.stop_consumer,
             ),
             web.get("/health", health),
             web.get("/api/health", health),

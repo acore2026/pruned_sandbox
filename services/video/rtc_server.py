@@ -199,6 +199,8 @@ def prefer_h264_baseline(transceiver: Any) -> None:
 @dataclass(slots=True)
 class ConsumerConnection:
     pc: RTCPeerConnection
+    consumer_id: str = ""
+    closing: bool = False
     state: str = "new"
     codec: str = "<pending>"
     frames_processed: int = 0
@@ -290,6 +292,10 @@ class ConsumerVideoTrack(MediaStreamTrack):
             )
         return frame
 
+    def stop(self) -> None:
+        super().stop()
+        self._source.stop()
+
 
 @dataclass(slots=True)
 class VideoSession:
@@ -306,6 +312,13 @@ class VideoSession:
     source_keyframes_requested: int = 0
     source_ready_task: asyncio.Task[None] | None = None
     consumer_connections: list[ConsumerConnection] = field(default_factory=list)
+    consumer_sequence: int = 0
+
+    def add_consumer(self, pc: RTCPeerConnection) -> ConsumerConnection:
+        self.consumer_sequence += 1
+        connection = ConsumerConnection(pc=pc, consumer_id=f"consumer-{self.consumer_sequence}")
+        self.consumer_connections.append(connection)
+        return connection
 
     @property
     def frames_seen(self) -> int:
@@ -403,6 +416,7 @@ class OrangeVideoServer:
                         "source_keyframes_requested": session.source_keyframes_requested,
                         "frames_processed": session.pipeline.processed_frames,
                         "frames_dropped": session.pipeline.dropped_frames,
+                        "last_frame_at_ms": session.pipeline.last_frame_at_ms,
                         "output_fps": self.settings.video_fps,
                         "source_frame_available": session.pipeline.source_frame_available,
                         "consumer_connections": sum(
@@ -410,7 +424,7 @@ class OrangeVideoServer:
                             for connection in session.consumer_connections
                         ),
                         "consumers": {
-                            f"consumer-{index}": {
+                            connection.consumer_id: {
                                 "frames_processed": connection.frames_processed,
                                 "placeholder_frames_sent": connection.placeholder_frames_sent,
                                 "packets_sent": connection.packets_sent,
@@ -423,10 +437,7 @@ class OrangeVideoServer:
                                 "first_source_frame_sent": connection.first_source_frame_logged,
                                 "keyframes_requested": connection.keyframes_requested,
                             }
-                            for index, connection in enumerate(
-                                session.consumer_connections,
-                                start=1,
-                            )
+                            for connection in session.consumer_connections
                         },
                     }
                     for session in self.sessions.values()
@@ -483,11 +494,7 @@ class OrangeVideoServer:
             return
         consumer = connection.consumer
         if consumer is not None:
-            if consumer.stats_task is not None:
-                consumer.stats_task.cancel()
-                await asyncio.gather(consumer.stats_task, return_exceptions=True)
-            if session is not None and consumer in session.consumer_connections:
-                session.consumer_connections.remove(consumer)
+            await self._close_consumer(session, consumer)
         if connection.pc.connectionState != "closed":
             await connection.pc.close()
 
@@ -591,8 +598,7 @@ class OrangeVideoServer:
         state_callback: MediaStateCallback,
     ) -> tuple[StandardMediaConnection, dict[str, str]]:
         pc = RTCPeerConnection(configuration=build_rtc_configuration(self.settings))
-        consumer = ConsumerConnection(pc=pc)
-        session.consumer_connections.append(consumer)
+        consumer = session.add_consumer(pc)
 
         @pc.on("connectionstatechange")
         async def on_connection_state_change() -> None:
@@ -796,9 +802,8 @@ class OrangeVideoServer:
         pc = RTCPeerConnection(
             configuration=build_rtc_configuration(self.settings)
         )
-        connection = ConsumerConnection(pc=pc)
-        session.consumer_connections.append(connection)
-        consumer_id = f"consumer-{len(session.consumer_connections)}"
+        connection = session.add_consumer(pc)
+        consumer_id = connection.consumer_id
 
         @pc.on("connectionstatechange")
         async def on_consumer_state_change() -> None:
@@ -811,6 +816,7 @@ class OrangeVideoServer:
             )
             if pc.connectionState in {"failed", "closed"}:
                 await refresh_consumer_stats(connection)
+                await self._close_consumer(session, connection)
             elif pc.connectionState == "connected":
                 self._request_consumer_keyframe_if_ready(
                     session,
@@ -845,7 +851,7 @@ class OrangeVideoServer:
             await self._wait_ice(pc)
             local = pc.localDescription
         except Exception:
-            await pc.close()
+            await self._close_consumer(session, connection)
             raise
 
         connection.codec = selected_video_codec(local.sdp)
@@ -870,6 +876,29 @@ class OrangeVideoServer:
                 "sdp_answer": {"type": local.type, "sdp": public_host_candidates(local.sdp, self.settings.public_ip)},
             }
         )
+
+    async def stop_consumer(self, request: web.Request) -> web.Response:
+        # Releasing a preview must never reset the source or another viewer.
+        session = self.sessions.get(request.match_info["session_id"])
+        if session is not None:
+            connection = next((item for item in session.consumer_connections
+                               if item.consumer_id == request.match_info["consumer_id"]), None)
+            if connection is not None:
+                await self._close_consumer(session, connection)
+        return web.Response(status=204)
+
+    async def _close_consumer(self, session: VideoSession | None, connection: ConsumerConnection) -> None:
+        if connection.closing:
+            return
+        connection.closing = True
+        if session is not None and connection in session.consumer_connections:
+            session.consumer_connections.remove(connection)
+        if connection.stats_task is not None:
+            connection.stats_task.cancel()
+            await asyncio.gather(connection.stats_task, return_exceptions=True)
+        if connection.sender is not None and connection.sender.track is not None:
+            connection.sender.track.stop()
+        await connection.pc.close()
 
     async def close(self) -> None:
         await asyncio.gather(

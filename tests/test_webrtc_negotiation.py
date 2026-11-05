@@ -385,6 +385,53 @@ class OrangeVideoServerTest(IsolatedAsyncioTestCase):
         self.assertGreater(consumer_debug["frames_processed"], 0)
         self.assertTrue(consumer_debug["first_source_frame_sent"])
 
+        # A web preview consumes the same annotated pipeline as the glasses.
+        preview_pc = RTCPeerConnection()
+        self.peer_connections.append(preview_pc)
+        preview_ready = asyncio.get_running_loop().create_future()
+
+        @preview_pc.on("track")
+        def on_preview_track(track) -> None:
+            preview_ready.set_result(track)
+
+        preview_pc.addTransceiver("video", direction="recvonly")
+        await preview_pc.setLocalDescription(await preview_pc.createOffer())
+        response = await self.http.post(
+            f"{self.base}/video/v1/sessions/{session_id}/processed",
+            json={"sdp_offer": {"type": "offer", "sdp": preview_pc.localDescription.sdp}},
+        )
+        preview_answer = await response.json()
+        self.assertEqual("consumer-2", preview_answer["consumer_id"])
+        await preview_pc.setRemoteDescription(RTCSessionDescription(**preview_answer["sdp_answer"]))
+        preview_track = await asyncio.wait_for(preview_ready, 8)
+        frame = await asyncio.wait_for(preview_track.recv(), 8)
+        self.assertGreater(int(frame.to_ndarray(format="bgr24")[2, 2, 0]), 150)
+        session = self.runtime.server.sessions[session_id]
+        self.assertEqual(2, len(session.consumer_connections))
+        self.assertIs(session.pipeline, session.consumer_connections[0].sender.track._pipeline)
+        self.assertIs(session.pipeline, session.consumer_connections[1].sender.track._pipeline)
+
+        # Releasing the page is idempotent and leaves source + glasses alive.
+        cleanup_url = f"{self.base}/video/v1/sessions/{session_id}/consumers/consumer-2"
+        for _ in range(2):
+            response = await self.http.delete(cleanup_url)
+            self.assertEqual(204, response.status)
+        self.assertEqual(["consumer-1"], [item.consumer_id for item in session.consumer_connections])
+        self.assertEqual("connected", source_pc.connectionState)
+        before = session.pipeline.processed_frames
+
+        async def wait_for_source_progress() -> None:
+            while session.pipeline.processed_frames <= before:
+                await remote_track.recv()
+
+        await asyncio.wait_for(wait_for_source_progress(), 8)
+        self.assertGreater(session.pipeline.processed_frames, before)
+        self.assertTrue(session.pipeline.source_frame_available)
+        # IDs cannot be reused while an old page may still send its cleanup.
+        allocated = session.add_consumer(RTCPeerConnection())
+        self.assertEqual("consumer-3", allocated.consumer_id)
+        await self.runtime.server._close_consumer(session, allocated)
+
         response = await self.http.post(
             f"{self.base}/video/v1/sessions/{session_id}/source/stop",
             json={},
