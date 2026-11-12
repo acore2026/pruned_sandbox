@@ -1,0 +1,15 @@
+**
+!services/
+!services/**
+!requirements.txt
+!deploy/
+!deploy/entrypoint.sh
+!deploy/supervisord.conf
+!deploy/release/
+!deploy/release/Dockerfile
+!models/
+!models/**
+!release-meta/
+!release-meta/**
+**/__pycache__
+**/*.pyc

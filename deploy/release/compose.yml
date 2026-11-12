@@ -1,0 +1,31 @@
+name: pruned-sandbox-release
+services:
+  sandbox:
+    image: ${SANDBOX_IMAGE:?Use bin/start.sh}
+    platform: ${SANDBOX_PLATFORM:?Use bin/start.sh}
+    network_mode: host
+    gpus: all
+    init: true
+    restart: unless-stopped
+    env_file: sandbox.env
+    environment:
+      VIDEO_PUBLIC_IP: ${VIDEO_PUBLIC_IP:?Set the address reachable by the dog}
+      FREE6GC_COMPUTING_SANDBOX_MANAGEMENT_TOKEN: ${FREE6GC_COMPUTING_SANDBOX_MANAGEMENT_TOKEN:?Set the management token shared with the computing service}
+      ASR_HOST: "0.0.0.0"
+      INTENT_HOST: "127.0.0.1"
+      VIDEO_HOST: "0.0.0.0"
+      SANDBOX_MANAGEMENT_HOST: "0.0.0.0"
+      SANDBOX_MANAGEMENT_PORT: "28501"
+      SANDBOX_USER_PORT: "28502"
+      SANDBOX_ASR_URL: "http://127.0.0.1:9005/api/v1/transcribe"
+      ASR_MODEL: /models/asr/whisper-large-v3
+      INTENT_MODEL: /models/intent/Qwen2.5-0.5B-Instruct
+      YOLO_MODEL: /models/yolo/sword.pt
+      YOLO_CLASSES: sword
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      LOG_DIR: /app/logs
+    volumes:
+      - logs:/app/logs
+volumes:
+  logs:
