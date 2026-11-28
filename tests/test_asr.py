@@ -11,7 +11,13 @@ from aiohttp import FormData
 from aiohttp.test_utils import TestClient, TestServer
 
 from services.asr.config import AsrSettings
-from services.asr.main import _discovery_skills, _json_response, _public_intent, create_app
+from services.asr.main import (
+    _canonicalize_confirmation_text,
+    _discovery_skills,
+    _json_response,
+    _public_intent,
+    create_app,
+)
 from services.asr.service import (
     SpeechRecognizer,
     _collapse_repeated_text,
@@ -38,6 +44,19 @@ class FakeWhisperModel:
 
 
 class SpeechRecognizerTest(IsolatedAsyncioTestCase):
+    def test_confirmation_utterances_are_canonicalized_for_the_caller(self) -> None:
+        for text in (
+            "Confirm.", "Confirmed.", "confirmation", "confirming", "conform",
+            "conformed", "affirmative", "Yes!", "please proceed", "can firm",
+            "确认", "请确认一下", "确认 Confirm",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual("confirm", _canonicalize_confirmation_text(text))
+
+        for text in ("unconfirmed", "The order was confirmed yesterday", "yes or no"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _canonicalize_confirmation_text(text))
+
     def test_collapses_only_exact_duplicate_transcripts(self) -> None:
         self.assertEqual("派机器狗巡逻", _collapse_repeated_text("派机器狗巡逻 派机器狗巡逻"))
         self.assertEqual("确认", _collapse_repeated_text("确认确认"))
@@ -213,6 +232,25 @@ class AsrPublicApiTest(IsolatedAsyncioTestCase):
             },
             await response.json(),
         )
+
+    async def test_discovery_response_canonicalizes_confirmed_transcript(self) -> None:
+        def transcribe(_path: str, **kwargs):
+            self.model.transcribe_kwargs = kwargs
+            return (
+                iter([SimpleNamespace(start=0.0, end=0.8, text=" Confirmed. ")]),
+                SimpleNamespace(language="en", language_probability=0.99, duration=0.8),
+            )
+
+        upload = FormData()
+        upload.add_field("request_id", "asr-confirmed")
+        upload.add_field("file", b"mock-wave", filename="voice.wav")
+        with patch.object(self.model, "transcribe", side_effect=transcribe):
+            response = await self.client.post("/api/v1/transcribe", data=upload)
+
+        self.assertEqual(200, response.status, await response.text())
+        body = await response.json()
+        self.assertEqual("confirm", body["text"])
+        self.assertEqual({"type": "UNKNOWN", "parameters": {}}, body["intent"])
 
     async def test_request_id_is_required(self) -> None:
         upload = FormData()

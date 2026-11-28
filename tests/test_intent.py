@@ -217,13 +217,17 @@ class RuleIntentClassifierTest(TestCase):
                 self.assertEqual("other", self.classifier.classify(text).intent)
 
     def test_confirmation_keywords_are_explicit_other_rules(self) -> None:
-        for text in ("confirm", "Please CONFIRM this now!", "我这边已经确认了"):
+        for text in (
+            "confirm", "confirmed", "confirmation", "confirming", "conform",
+            "affirmative", "yes", "proceed", "Please CONFIRM this now!",
+            "我这边已经确认了",
+        ):
             with self.subTest(text=text):
                 result = self.classifier.classify(text)
                 self.assertEqual(("other", "", 1.0, "rules"),
                                  (result.intent, result.argument, result.confidence, result.backend))
                 self.assertIsNone(result.to_dict()["executor"])
-        for text in ("confirmation", "confirmed", "unconfirmed"):
+        for text in ("unconfirmed", "reconfirmation", "yesterday"):
             with self.subTest(text=text):
                 self.assertFalse(self.classifier.is_confirmation(text))
 

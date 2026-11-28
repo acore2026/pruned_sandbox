@@ -384,6 +384,6 @@ curl --noproxy '*' -X POST \
 ASR 没有命中时返回 `matched=false`，不得把未知方向默认映射为前进。
 眼镜校验 `request_id`、`matched`、`executor`、`type` 和 `direction` 后，才构造 A2A `robot_action`；狗端再次校验显式 `confirmed=true`，然后映射 `expel` 到 `/front-pounce`。高风险驱逐需眼镜端单独确认，确认超时或取消均不下发。
 
-语言字段省略时走 ASR 自动语言检测。支持英语 `Move forward/backward`、`Turn left/right`、`Expel the suspect`，以及中文对应动作。按本次新增约定，`Deter the suspect`／“威吓歹徒”返回 `deter`；`Expel the suspect`／“驱逐歹徒”继续返回 `expel`。英文确认使用 `confirm/yes/proceed`，取消使用 `cancel/no`。转写文本仅用于显示，不作为动作执行的回退输入。
+语言字段省略时走 ASR 自动语言检测。支持英语 `Move forward/backward`、`Turn left/right`、`Expel the suspect`，以及中文对应动作。按本次新增约定，`Deter the suspect`／“威吓歹徒”返回 `deter`；`Expel the suspect`／“驱逐歹徒”继续返回 `expel`。英文确认使用 `confirm/yes/proceed`，取消使用 `cancel/no`。独立确认口令若识别为 `confirmed`、`confirmation`、`confirming`、`conform`、`affirmative` 等词形或近音词，ASR 对外 `text` 统一返回 `confirm`；其他转写文本保持原文。转写文本仅用于显示和确认口令判定，不作为其他动作执行的回退输入。
 
 机器狗执行结果通过 `dog_action_completed` 或 `dog_action_failed` 回传；眼镜只接受当前组网成员的结果并显示状态。Sandbox 不直接调用狗端动作接口。

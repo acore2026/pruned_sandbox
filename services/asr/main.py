@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import signal
 import tempfile
 from typing import Any
@@ -24,6 +25,13 @@ LOGGER = logging.getLogger("sandbox.asr")
 ALLOWED_AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm"}
 RECOGNIZER_KEY = web.AppKey("recognizer", SpeechRecognizer)
 SETTINGS_KEY = web.AppKey("settings", AsrSettings)
+CONFIRMATION_UTTERANCE = re.compile(
+    r"^(?:please\s+)?(?:"
+    r"confirm(?:ed|ation|ing)?|conform(?:ed|ing)?|"
+    r"affirm(?:ed|ative)?|yes|proceed|can\s+firm|con\s+firm"
+    r")(?:\s+(?:it|this|that))?(?:\s+now)?$",
+    re.IGNORECASE,
+)
 
 
 def create_app(
@@ -70,12 +78,13 @@ async def transcribe(request: web.Request) -> web.Response:
             stop_reason=None,
             original_filename=filename,
         )
+        response_text = _canonicalize_confirmation_text(result["text"])
         intent = await _resolve_intent(
-            result["text"], request.app[SETTINGS_KEY]
+            response_text, request.app[SETTINGS_KEY]
         )
         response: dict[str, Any] = {
             "request_id": request_id,
-            "text": result["text"],
+            "text": response_text,
             "intent": intent,
         }
         settings = request.app[SETTINGS_KEY]
@@ -177,6 +186,20 @@ async def cors_middleware(request: web.Request, handler: Any) -> web.StreamRespo
 def _optional(value: str | None) -> str | None:
     normalized = str(value or "").strip()
     return normalized or None
+
+
+def _canonicalize_confirmation_text(text: str) -> str:
+    """Return the confirmation token expected by the glasses workflow."""
+    normalized = " ".join(str(text or "").strip().split())
+    phrase = normalized.strip(" .,!?:;，。！？；：")
+    compact_chinese = phrase.replace(" ", "")
+    if compact_chinese in {"确认", "请确认", "确认了", "请确认一下", "确认一下"}:
+        return "confirm"
+    if phrase.lower() in {"确认 confirm", "confirm 确认"}:
+        return "confirm"
+    if CONFIRMATION_UTTERANCE.fullmatch(phrase):
+        return "confirm"
+    return text
 
 
 def _required_request_id(fields: dict[str, str]) -> str:

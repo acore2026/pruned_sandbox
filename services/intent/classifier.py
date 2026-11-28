@@ -36,7 +36,12 @@ OBJECT_RECOGNITION_KEYWORDS = (
 FIND_KEYWORDS = ("look for", "identify", "locate", "search for", "find", "寻找", "识别", "找")
 GRAB_KEYWORDS = ("pick up", "grasp", "grab", "抓取", "夹取", "拿起", "拿", "抓")
 PATROL_KEYWORDS = ("patrol", "inspect", "inspection", "巡逻", "巡检")
-CONFIRM_KEYWORDS = ("confirm", "确认")
+CONFIRM_KEYWORDS = (
+    "confirm", "confirmed", "confirmation", "confirming",
+    "conform", "conformed", "conforming",
+    "affirm", "affirmed", "affirmative",
+    "yes", "proceed", "确认",
+)
 PATROL_AREA_PATTERN = re.compile(r"\b(?:area|zone)\s+([a-z0-9]+)\b", re.IGNORECASE)
 LEGACY_PATROL_AREA_PATTERN = re.compile(r"([A-Za-z0-9一二三四五六七八九十]+区域)")
 ZH_TO_EN = {
